@@ -28,6 +28,7 @@ public final class MainActivity extends Activity {
     private FrameLayout root;
     private WebView web;
     private String origin;
+    private PremiumControls premium;
     private ValueCallback<Uri[]> picker;
     private View custom;
     private WebChromeClient.CustomViewCallback customCallback;
@@ -48,7 +49,7 @@ public final class MainActivity extends Activity {
         EXEC.execute(()->{
             try {
                 if(!Python.isStarted()) Python.start(new AndroidPlatform(getApplicationContext()));
-                JSONObject data=new JSONObject(Python.getInstance().getModule("android_runtime").callAttr("start",getFilesDir().getAbsolutePath()).toString());
+                JSONObject data=new JSONObject(Python.getInstance().getModule("android_runtime").callAttr("start",getFilesDir().getAbsolutePath(),getApplicationInfo().nativeLibraryDir+"/libtwffmpeg.so").toString());
                 runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())try{launch(data);}catch(Exception e){message("Workspace could not initialize. Restart TECHWADH.");}});
             } catch(Exception e){runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())message("Embedded Python startup failed. Restart TECHWADH.");});}
         });
@@ -60,12 +61,15 @@ public final class MainActivity extends Activity {
         String url=d.getString("url"); origin=url.substring(0,url.length()-1);
         root.removeAllViews(); web=new WebView(this);root.addView(web,new FrameLayout.LayoutParams(-1,-1));
         WebView.setWebContentsDebuggingEnabled(false);
+        premium=new PremiumControls(this,web);
         WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);s.setMediaPlaybackRequiresUserGesture(true);
         CookieManager cm=CookieManager.getInstance();cm.setAcceptCookie(true);cm.setAcceptThirdPartyCookies(web,false);
         if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){
+            WebViewCompat.addWebMessageListener(web,"TWPremium",Collections.singleton(origin),(v,m,o,main,reply)->{if(main&&local(o)&&page(Uri.parse(v.getUrl()==null?"":v.getUrl()))){String x=m.getData();if("click".equals(x))premium.click();else if("settings".equals(x))premium.settings();else if("hardware".equals(x))premium.hardware();}});
             WebViewCompat.addWebMessageListener(web,"TWExport",Collections.singleton(origin),(v,m,o,main,reply)->{if(main&&local(o)&&page(Uri.parse(v.getUrl()==null?"":v.getUrl())))export(m.getData());});
         }
         web.setWebViewClient(new WebViewClient(){
+            @Override public void onPageFinished(WebView v,String url){if(page(Uri.parse(url)))premium.sync();}
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
                 Uri u=r.getUrl();if(!r.isForMainFrame())return !("about".equals(u.getScheme())||"data".equals(u.getScheme())||"blob".equals(u.getScheme()));
                 if(page(u))return false;
@@ -109,5 +113,6 @@ public final class MainActivity extends Activity {
         if(req==PICK&&picker!=null){java.util.ArrayList<Uri> list=new java.util.ArrayList<>();if(result==RESULT_OK&&d!=null){if(d.getClipData()!=null){for(int k=0;k<d.getClipData().getItemCount()&&k<20;k++){Uri u=d.getClipData().getItemAt(k).getUri();if(u!=null&&"content".equals(u.getScheme()))list.add(u);}}else if(d.getData()!=null&&"content".equals(d.getData().getScheme()))list.add(d.getData());}picker.onReceiveValue(list.isEmpty()?null:list.toArray(new Uri[0]));picker=null;}
         if(req==SAVE&&saving){if(result!=RESULT_OK||d==null||d.getData()==null||!"content".equals(d.getData().getScheme())){clearExport();return;}File src=temp;Uri dst=d.getData();temp=null;saving=false;EXEC.execute(()->{boolean ok=false;try(InputStream in=new FileInputStream(src);OutputStream out=getContentResolver().openOutputStream(dst,"w")){if(out==null)throw new IOException();byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);out.flush();ok=true;}catch(Exception e){ok=false;}finally{src.delete();}boolean good=ok;runOnUiThread(()->toast(good?"Export saved":"Export failed; selected file may be incomplete"));});}
     }
-    @Override protected void onDestroy(){if(picker!=null){picker.onReceiveValue(null);picker=null;}clearExport();if(web!=null){exitFull();web.destroy();web=null;}super.onDestroy();}
+    @Override protected void onStop(){if(premium!=null)premium.stopTorch();super.onStop();}
+    @Override protected void onDestroy(){if(premium!=null)premium.stopTorch();if(picker!=null){picker.onReceiveValue(null);picker=null;}clearExport();if(web!=null){exitFull();web.destroy();web=null;}super.onDestroy();}
 }

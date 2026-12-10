@@ -8,3 +8,9 @@ __pycache__/
 .techwadh-private/
 .ai_app_factory_v3/
 .env
+
+*.p12
+*.pem
+app/src/main/jniLibs/
+app/src/main/assets/third-party/
+delivery/

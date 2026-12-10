@@ -50,7 +50,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertNotIn(dummy.encode(),self.request('/v8/backup')[1]); self.assertNotIn(dummy.encode(),self.request('/free/usage')[1]); old=self.info; runtime.stop();self.info=json.loads(runtime.start(self.tmp.name));self.origin=self.info['url'].rstrip('/'); self.assertEqual(old['url'],self.info['url']);self.assertNotEqual(old['session'],self.info['session']);self.assertEqual(core.FREE_KEYS['gemini']['key'],dummy)
     def test_offline_and_disabled_integrations(self):
         self.assertEqual(self.request('/demo',{})[0],200);self.assertEqual(self.request('/creator/file/sha256',b'abc',raw=True)[1].splitlines()[0].decode(),hashlib.sha256(b'abc').hexdigest())
-        self.assertEqual(self.request('/device/bridge-pair',{})[0],501); self.assertEqual(self.request('/creator/media/audio',b'abc',raw=True)[0],501)
+        self.assertEqual(self.request('/device/bridge-pair',{},auth=False)[0],403); self.assertEqual(self.request('/device/bridge-pair',{})[0],200); self.assertEqual(self.request('/device/bridge-stop',{})[0],200); self.assertEqual(self.request('/creator/media/audio',b'abc',raw=True)[0],501)
         self.assertEqual(json.loads(self.request('/creator/capabilities')[1])['ffmpeg'],False)
     def test_free_boundary(self):
         self.assertEqual((core.NEW_OUTPUT_LIMIT,core.EDIT_OUTPUT_LIMIT,core.RETRY_OUTPUT_LIMIT,core.MAX_ATTEMPTS),(16384,32768,65536,4))

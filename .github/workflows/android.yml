@@ -2,7 +2,7 @@ name: TECHWADH V14 Android
 on:
   push:
     branches: [main]
-    paths: ['TECHWADH_V14_SOURCE.zip', 'app/**', 'ci/**', 'tests/**', '*.gradle', 'gradle.properties']
+    paths: ['.github/workflows/android.yml', 'TECHWADH_V14_SOURCE.zip', 'app/**', 'ci/**', 'tests/**', '*.gradle', 'gradle.properties']
   workflow_dispatch:
     inputs:
       free_quota_confirmed:
@@ -10,6 +10,10 @@ on:
         type: boolean
         required: true
         default: false
+      emulator_smoke:
+        description: 'Run Android 35 emulator smoke test within confirmed free quota'
+        type: boolean
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -19,7 +23,7 @@ jobs:
   android:
     if: ${{ (github.event_name == 'workflow_dispatch' && inputs.free_quota_confirmed == true) || (github.event_name == 'push' && vars.TECHWADH_V14_FREE_CI_APPROVED == 'true') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,12 +58,28 @@ jobs:
           elif not pathlib.Path('app/src/main/python/techwadh_core.py').is_file():
               raise SystemExit('Source missing; upload TECHWADH_V14_SOURCE.zip')
           PY
-      - name: Test, build and verify APK
+      - name: Test and compile unsigned APK
         run: |
           if [ -d workspace ]; then cd workspace; fi
           bash ci/build.sh
+      - name: Sign using permanent repository secrets and verify certificate
+        env:
+          TW_SIGNING_P12: ${{ secrets.TW_SIGNING_P12 }}
+          TW_SIGNING_PASSWORD: ${{ secrets.TW_SIGNING_PASSWORD }}
+          TW_SIGNER_SHA256: ${{ secrets.TW_SIGNER_SHA256 }}
+        run: |
+          if [ -d workspace ]; then cd workspace; fi
+          bash ci/sign.sh
+      - name: Android emulator smoke test
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.emulator_smoke == true }}
+        run: |
+          if [ -d workspace ]; then cd workspace; fi
+          bash ci/emulator_smoke.sh
+      - name: Prepare delivery
+        run: |
+          if [ -d workspace ]; then cd workspace; fi
           mkdir -p "$GITHUB_WORKSPACE/artifact"
-          cp delivery/TECHWADH-V14-debug.apk delivery/SHA256SUMS.txt delivery/verification.json "$GITHUB_WORKSPACE/artifact/"
+          cp delivery/TECHWADH-V14-release.apk delivery/SHA256SUMS.txt delivery/verification.json "$GITHUB_WORKSPACE/artifact/"
       - uses: actions/upload-artifact@v4
         with:
           name: TECHWADH-V14-${{ github.run_id }}-${{ github.run_attempt }}

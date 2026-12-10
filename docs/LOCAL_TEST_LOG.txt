@@ -1,3 +1,5 @@
+test_real_host_media (test_native_media.MediaTests.test_real_host_media) ... ok
+test_unavailable_and_invalid (test_native_media.MediaTests.test_unavailable_and_invalid) ... ok
 test_catalog_save_export_and_restore (test_runtime.RuntimeTests.test_catalog_save_export_and_restore) ... ok
 test_free_boundary (test_runtime.RuntimeTests.test_free_boundary) ... Generation stopped
 ok
@@ -21,8 +23,8 @@ test_original_hash_and_syntax (test_runtime.RuntimeTests.test_original_hash_and_
 test_vault_restart (test_runtime.RuntimeTests.test_vault_restart) ... ok
 
 ----------------------------------------------------------------------
-Ran 10 tests in 5.905s
+Ran 12 tests in 6.730s
 
 OK
 
-Desktop Chromium UI smoke: BLOCKED — net::ERR_BLOCKED_BY_ADMINISTRATOR on local URL. No viewport/interaction PASS claimed.
+XML and workflow YAML parse PASS. Test-only PKCS12 generated via OpenSSL and read via Java keytool PASS; test key deleted. Android compilation not run.

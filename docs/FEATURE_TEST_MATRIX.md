@@ -21,3 +21,9 @@
 | LocalStorage | Stable preferred port, fallback may change origin; generated preview retains existing sandbox limits |
 | Device | POCO M6 5G Android 15 target; arm64-v8a selected, device ABI not independently checked |
 | Security release acceptance | Not complete; no device/emulator security tests; source license/third-party attribution review pending |
+
+## V14.0.1 changes (supersede older rows)
+- 12 local tests passed, including all three real host FFmpeg outputs. Packaged FFmpeg cross-compilation and Android execution pending.
+- Native feedback settings, trusted click bridge, native battery/device information, confirmation-gated vibration/torch and premium vector launcher icon candidate implemented; hardware behavior not tested. External pairing route restored with separate short-lived token; actual AutoJs6/Shizuku connection pending.
+- Release signing pipeline added: encrypted PKCS12 + repository secrets, expected fingerprint enforcement, no fallback debug key. Owner setup and CI pending. No private key produced or committed here.
+- CI optional Android 35 emulator install/cold-launch checks added; not executed. UI, SAF exports, full feature behavior, physical device and live AI tests pending. License/patent review pending; MPEG-4 Part 2 instead of x264.
