@@ -1,0 +1,28 @@
+test_catalog_save_export_and_restore (test_runtime.RuntimeTests.test_catalog_save_export_and_restore) ... ok
+test_free_boundary (test_runtime.RuntimeTests.test_free_boundary) ... Generation stopped
+ok
+test_js_syntax (test_runtime.RuntimeTests.test_js_syntax) ... ok
+test_launch_and_guards (test_runtime.RuntimeTests.test_launch_and_guards) ... ok
+test_mocked_503_and_429 (test_runtime.RuntimeTests.test_mocked_503_and_429) ... Starting generation
+Attempt 1/2 · gemini-3.5-flash
+HTTP 503 · retry in 3s
+Attempt 2/2 · gemini-3.5-flash
+Starting generation
+Attempt 1/2 · gemini-3.5-flash
+ok
+test_mocked_max_tokens_and_retry (test_runtime.RuntimeTests.test_mocked_max_tokens_and_retry) ... Starting generation
+Attempt 1/2 · gemini-3.5-flash
+MAX_TOKENS · discarding incomplete code · next attempt cap 65,536
+Attempt 2/2 · gemini-3.5-flash
+ok
+test_mocked_openrouter_price_gate (test_runtime.RuntimeTests.test_mocked_openrouter_price_gate) ... ok
+test_offline_and_disabled_integrations (test_runtime.RuntimeTests.test_offline_and_disabled_integrations) ... ok
+test_original_hash_and_syntax (test_runtime.RuntimeTests.test_original_hash_and_syntax) ... ok
+test_vault_restart (test_runtime.RuntimeTests.test_vault_restart) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 5.905s
+
+OK
+
+Desktop Chromium UI smoke: BLOCKED — net::ERR_BLOCKED_BY_ADMINISTRATOR on local URL. No viewport/interaction PASS claimed.
