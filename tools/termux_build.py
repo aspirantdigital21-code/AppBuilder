@@ -15,10 +15,10 @@ def api(path):
     return json.loads(gh("api", path))
 
 def ask(msg):
-    with open("/dev/tty", "r+") as tty:
-        tty.write(msg + " [yes/no]: ")
-        tty.flush()
-        return tty.readline().strip().lower() == "yes"
+    with open("/dev/tty", "w") as out, open("/dev/tty", "r") as inp:
+        out.write(msg + " [yes/no]: ")
+        out.flush()
+        return inp.readline().strip().lower() == "yes"
 
 def sha256(p):
     h = hashlib.sha256()
