@@ -1,31 +1,79 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Standard hosted Ubuntu with KVM; fail rather than claim test if unavailable.
+SDK="${ANDROID_HOME:?Android SDK missing}"
+EMU="$SDK/emulator/emulator"
+ADB="$SDK/platform-tools/adb"
+LOG="${RUNNER_TEMP:?}/tw-emulator.log"
+SERIAL=emulator-5554
+IMAGE='system-images;android-35;google_apis;x86_64'
 test -e /dev/kvm
 sudo chmod a+rw /dev/kvm
-sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64'
-echo no | avdmanager create avd -n tw35 -k 'system-images;android-35;google_apis;x86_64' --force
-emulator -avd tw35 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -accel on > "$RUNNER_TEMP/tw-emulator.log" 2>&1 &
-trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
-timeout 300 adb wait-for-device
-for i in $(seq 1 60); do [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break; sleep 5; done
-[[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
-adb shell input keyevent 82
-adb install delivery/TECHWADH-V14-release.apk
+sdkmanager 'emulator' "$IMAGE"
+test -x "$EMU"
+test -x "$ADB"
+"$EMU" -version
+"$EMU" -accel-check
+"$ADB" version
+printf 'no\n' | avdmanager create avd -n tw35 -k "$IMAGE" --force
+avds=$("$EMU" -list-avds)
+grep -Fxq tw35 <<< "$avds"
+"$ADB" start-server
+"$EMU" -avd tw35 -port 5554 -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -accel on -verbose > "$LOG" 2>&1 </dev/null &
+EMU_PID=$!
+cleanup() {
+  rc=$?
+  trap - EXIT
+  if (( rc != 0 )); then
+    echo "::group::Emulator diagnostics"
+    tail -n 180 "$LOG" || true
+    timeout 10 "$ADB" devices -l || true
+    timeout 15 "$ADB" -s "$SERIAL" logcat -d -t 200 || true
+    echo "::endgroup::"
+  fi
+  timeout 10 "$ADB" -s "$SERIAL" emu kill >/dev/null 2>&1 || true
+  kill "$EMU_PID" 2>/dev/null || true
+  exit "$rc"
+}
+trap cleanup EXIT
+booted=false
+for i in $(seq 1 100); do
+  if ! kill -0 "$EMU_PID" 2>/dev/null; then
+    echo "::error::Emulator exited before Android booted"
+    exit 1
+  fi
+  state=$(timeout 5 "$ADB" -s "$SERIAL" get-state 2>/dev/null || true)
+  if [[ "$state" == device ]]; then
+    prop=$(timeout 8 "$ADB" -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+    if [[ "$prop" == 1 ]] && timeout 8 "$ADB" -s "$SERIAL" shell pm path android >/dev/null 2>&1; then
+      booted=true
+      break
+    fi
+  fi
+  if (( i % 5 == 0 )); then echo "Boot poll $i/100: ${state:-not connected}"; fi
+  sleep 5
+done
+[[ "$booted" == true ]] || { echo "::error::Emulator boot deadline exceeded"; exit 124; }
+adb_device() { timeout 45 "$ADB" -s "$SERIAL" "$@"; }
+adb_device shell input keyevent 82
+adb_device install delivery/TECHWADH-V14-release.apk
 for attempt in 1 2; do
-  adb shell am force-stop com.techwadh.studio
-  adb shell am start -W -n com.techwadh.studio/.MainActivity
+  adb_device shell am force-stop com.techwadh.studio
+  adb_device shell am start -W -n com.techwadh.studio/.MainActivity
   good=false
   for i in $(seq 1 20); do
     sleep 3
-    adb shell uiautomator dump /sdcard/tw-ui.xml >/dev/null 2>&1 || continue
-    if adb shell cat /sdcard/tw-ui.xml | grep -q 'Touch feedback'; then good=true; break; fi
+    adb_device shell uiautomator dump /sdcard/tw-ui.xml >/dev/null 2>&1 || continue
+    ui=$(adb_device shell cat /sdcard/tw-ui.xml) || continue
+    if grep -q 'Touch feedback' <<< "$ui"; then good=true; break; fi
   done
-  [[ "$good" == true ]]
-  adb shell pidof com.techwadh.studio >/dev/null
+  [[ "$good" == true ]] || { echo "::error::Workspace UI not detected on launch $attempt"; exit 1; }
+  adb_device shell pidof com.techwadh.studio >/dev/null
 done
 python - <<'PY'
 import json
 from pathlib import Path
-p=Path('delivery/verification.json');d=json.loads(p.read_text());d['emulator_smoke']='PASS: Android 35 x86_64 install and two cold launches, trusted workspace UI visible';p.write_text(json.dumps(d,indent=2)+'\n')
+p=Path('delivery/verification.json')
+d=json.loads(p.read_text())
+d['emulator_smoke']='PASS: Android 35 x86_64 install and two cold launches, trusted workspace UI visible'
+p.write_text(json.dumps(d,indent=2)+'\n')
 PY
