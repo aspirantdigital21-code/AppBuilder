@@ -39,6 +39,27 @@ jobs:
         with:
           gradle-version: '8.9'
           cache-disabled: true
+      - name: Check persistent signing configuration before spending build minutes
+        env:
+          TW_SIGNING_P12: ${{ secrets.TW_SIGNING_P12 }}
+          TW_SIGNING_PASSWORD: ${{ secrets.TW_SIGNING_PASSWORD }}
+          TW_SIGNER_SHA256: ${{ secrets.TW_SIGNER_SHA256 }}
+        run: |
+          test -n "$TW_SIGNING_P12" && test -n "$TW_SIGNING_PASSWORD" && [[ "$TW_SIGNER_SHA256" =~ ^[a-f0-9]{64}$ ]] || { echo "::error::Permanent signing configuration missing or invalid"; exit 1; }
+      - name: Set up Android SDK command line tools
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: true
+      - name: Verify Android toolchain and install pinned SDK
+        run: |
+          set -euo pipefail
+          command -v sdkmanager
+          command -v avdmanager
+          sdkmanager --version
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;28.2.13676358'
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          test -x "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
       - name: Extract source ZIP if supplied; reject unsafe entries
         run: |
           python - <<'PY'
