@@ -16,9 +16,9 @@ def api(path):
 
 def ask(msg):
     with open("/dev/tty", "w") as out, open("/dev/tty", "r") as inp:
-        out.write(msg + " [yes/no]: ")
+        out.write(msg + " [y/yes or n/no]: ")
         out.flush()
-        return inp.readline().strip().lower() == "yes"
+        return inp.readline().strip().lower() in ("y", "yes")
 
 def sha256(p):
     h = hashlib.sha256()
