@@ -8,9 +8,21 @@ SERIAL=emulator-5554
 IMAGE='system-images;android-35;google_apis;x86_64'
 test -e /dev/kvm
 sudo chmod a+rw /dev/kvm
+# Install runner-side runtime libraries even for headless/no-audio QEMU.
+sudo apt-get update -qq
+sudo apt-get install -y --no-install-recommends libpulse0 libasound2t64 libnss3 libgl1 libegl1 libgbm1 libx11-6 libx11-xcb1 libxcb1 libxcb-cursor0 libxkbcommon-x11-0 libxcursor1 libxcomposite1 libxi6 libxtst6 libxdamage1 libxfixes3 libxrandr2 libglu1-mesa
 sdkmanager 'emulator' "$IMAGE"
 test -x "$EMU"
 test -x "$ADB"
+QEMU="$SDK/emulator/qemu/linux-x86_64/qemu-system-x86_64"
+test -x "$QEMU"
+# Check QEMU's shared-library dependencies before launching it.
+deps=$(LD_LIBRARY_PATH="$SDK/emulator/lib64:$SDK/emulator/lib64/qt/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ldd "$QEMU")
+if grep -F 'not found' <<< "$deps"; then
+  echo "::error::Unresolved emulator runtime libraries"
+  exit 127
+fi
+echo "QEMU runtime library check passed"
 "$EMU" -version
 "$EMU" -accel-check
 "$ADB" version
