@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Termux delivery; no package installation. Requires authenticated gh and Python."""
-import base64, hashlib, json, os, re, secrets, shutil, subprocess, tempfile, time, zipfile
+import base64, hashlib, json, os, re, secrets, shutil, subprocess, sys, tempfile, time, zipfile
 from pathlib import Path
 
 REPO = "aspirantdigital21-code/AppBuilder"
@@ -82,6 +82,11 @@ def main():
     sha=api(f"{BASE}/commits/main")["sha"]
     print("Latest commit:",sha,flush=True)
     items=runs(sha)
+    if "--status-only" in sys.argv and not items:
+        for _ in range(12):
+            time.sleep(5)
+            items=runs(sha)
+            if items: break
     active=[r for r in items if r["status"]!="completed"]
     success=[r for r in items if r["status"]=="completed" and r["conclusion"]=="success"]
     if active:
@@ -91,6 +96,8 @@ def main():
     else:
         if items:
             print("Previous build:",items[0]["id"],items[0]["conclusion"])
+        if "--status-only" in sys.argv:
+            raise SystemExit("No successful or active build for this commit. No new build dispatched.")
         print("Check https://github.com/settings/billing and confirm free Actions minutes/storage and no paid overage.")
         if not ask("Confirmed sufficient free quota, no paid overage, and allow this build (up to 45 runner minutes)?"):
             raise SystemExit("Build not started; zero-cost gate preserved.")
@@ -120,6 +127,11 @@ def main():
         time.sleep(20)
     if r["conclusion"]!="success":
         print("Build did not succeed:",r.get("html_url"))
+        jobs=api(f"{BASE}/actions/runs/{rid}/jobs")["jobs"]
+        for job in jobs:
+            print("Job:",job["name"],job["conclusion"])
+            for step in job.get("steps") or []:
+                if step["conclusion"]=="failure": print("Failed step:",step["name"])
         subprocess.run(["gh","run","view",str(rid),"-R",REPO,"--log-failed"],check=False)
         raise SystemExit("No APK downloaded.")
     attempt=r["run_attempt"]
@@ -133,6 +145,9 @@ def main():
         pin=report.get("signer_sha256","")
         if not (digest==(p/"SHA256SUMS.txt").read_text().split()[0]==report["sha256"] and report["repo"]==REPO and report["commit"]==sha and report["run_id"]==rid and report["run_attempt"]==attempt and report["signature"]=="PASS" and report["package"]=="com.techwadh.studio" and report["size"]==apk.stat().st_size and re.fullmatch("[0-9a-f]{64}",pin)):
             raise SystemExit("APK verification FAILED")
+        if not str(report.get("emulator_smoke","")).startswith("PASS:"):
+            raise SystemExit("Mandatory emulator test evidence missing; APK not delivered.")
+        print(report["emulator_smoke"])
         local=KEYDIR/"fingerprint.txt"
         if local.is_file() and local.read_text().strip()!=pin:
             raise SystemExit("Signer pin mismatch")

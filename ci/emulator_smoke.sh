@@ -26,9 +26,27 @@ echo "QEMU runtime library check passed"
 "$EMU" -version
 "$EMU" -accel-check
 "$ADB" version
-printf 'no\n' | avdmanager create avd -n tw35 -k "$IMAGE" --force
+# Give both tools an explicit, isolated AVD directory and named hardware profile.
+export ANDROID_AVD_HOME="$RUNNER_TEMP/tw-avds"
+mkdir -p "$ANDROID_AVD_HOME"
+echo "::group::Available Android hardware profiles"
+avdmanager list device
+echo "::endgroup::"
+echo "Creating AVD tw35 using pixel_5 (no custom hardware prompt)"
+if ! timeout 120 avdmanager create avd --force --name tw35 --package "$IMAGE" --device pixel_5 --path "$ANDROID_AVD_HOME/tw35.avd" <<< no; then
+  echo "::error::AVD creation command failed"
+  avdmanager list avd || true
+  ls -la "$ANDROID_AVD_HOME" || true
+  exit 1
+fi
+echo "AVD creation command completed"
+avdmanager list avd
 avds=$("$EMU" -list-avds)
-grep -Fxq tw35 <<< "$avds"
+printf 'Emulator AVD list:\n%s\n' "$avds"
+test -s "$ANDROID_AVD_HOME/tw35.avd/config.ini" || { echo "::error::AVD config missing"; exit 1; }
+test -s "$ANDROID_AVD_HOME/tw35.ini" || { echo "::error::AVD registration missing"; exit 1; }
+grep -Fxq tw35 <<< "$(printf '%s\n' "$avds" | tr -d '\r')" || { echo "::error::Emulator cannot discover tw35"; exit 1; }
+echo "AVD configuration and discovery passed"
 "$ADB" start-server
 "$EMU" -avd tw35 -port 5554 -no-window -no-audio -no-boot-anim -gpu swiftshader -no-snapshot -accel on -verbose > "$LOG" 2>&1 </dev/null &
 EMU_PID=$!

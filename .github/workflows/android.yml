@@ -2,7 +2,7 @@ name: TECHWADH V14 Android
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/android.yml', 'TECHWADH_V14_SOURCE.zip', 'app/**', 'ci/**', 'tests/**', '*.gradle', 'gradle.properties']
+    paths: ['.github/workflows/android.yml', 'TECHWADH_V14_SOURCE.zip', 'app/**', 'ci/**', 'tests/**', 'tools/**', '*.gradle', 'gradle.properties']
   workflow_dispatch:
     inputs:
       free_quota_confirmed:
@@ -11,7 +11,7 @@ on:
         required: true
         default: false
       emulator_smoke:
-        description: 'Run Android 35 emulator smoke test within confirmed free quota'
+        description: 'Compatibility input; Android 35 smoke testing is mandatory'
         type: boolean
         default: true
 permissions:
@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   android:
-    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.free_quota_confirmed == true) || (github.event_name == 'push' && vars.TECHWADH_V14_FREE_CI_APPROVED == 'true') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.free_quota_confirmed == true) || (github.event_name == 'push' && (github.event.repository.private == false || vars.TECHWADH_V14_FREE_CI_APPROVED == 'true')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -92,7 +92,6 @@ jobs:
           if [ -d workspace ]; then cd workspace; fi
           bash ci/sign.sh
       - name: Android emulator smoke test
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.emulator_smoke == true }}
         run: |
           if [ -d workspace ]; then cd workspace; fi
           bash ci/emulator_smoke.sh
@@ -106,5 +105,5 @@ jobs:
           name: TECHWADH-V14-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifact/
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 1
           compression-level: 0
