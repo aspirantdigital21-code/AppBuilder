@@ -40,7 +40,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
-        root=new FrameLayout(this); root.setBackgroundColor(0xff101827); setContentView(root);
+        root=new FrameLayout(this); root.setBackgroundColor(0xff0c111c); setContentView(root);
         if(Build.VERSION.SDK_INT>=30){
             getWindow().setDecorFitsSystemWindows(false);
             root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets in=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(in.left,in.top,in.right,in.bottom);return i;});
@@ -59,7 +59,7 @@ public final class MainActivity extends Activity {
     private boolean page(Uri u){return local(u)&&("/".equals(u.getPath())||"/legacy".equals(u.getPath()))&&u.getQuery()==null;}
     private void launch(JSONObject d)throws Exception{
         String url=d.getString("url"); origin=url.substring(0,url.length()-1);
-        root.removeAllViews(); web=new WebView(this);root.addView(web,new FrameLayout.LayoutParams(-1,-1));
+        root.removeAllViews(); web=new WebView(this);web.setBackgroundColor(0xff0c111c);web.setOverScrollMode(View.OVER_SCROLL_NEVER);root.addView(web,new FrameLayout.LayoutParams(-1,-1));root.requestApplyInsets();
         WebView.setWebContentsDebuggingEnabled(false);
         premium=new PremiumControls(this,web);
         WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);s.setMediaPlaybackRequiresUserGesture(true);
@@ -114,5 +114,5 @@ public final class MainActivity extends Activity {
         if(req==SAVE&&saving){if(result!=RESULT_OK||d==null||d.getData()==null||!"content".equals(d.getData().getScheme())){clearExport();return;}File src=temp;Uri dst=d.getData();temp=null;saving=false;EXEC.execute(()->{boolean ok=false;try(InputStream in=new FileInputStream(src);OutputStream out=getContentResolver().openOutputStream(dst,"w")){if(out==null)throw new IOException();byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);out.flush();ok=true;}catch(Exception e){ok=false;}finally{src.delete();}boolean good=ok;runOnUiThread(()->toast(good?"Export saved":"Export failed; selected file may be incomplete"));});}
     }
     @Override protected void onStop(){if(premium!=null)premium.stopTorch();super.onStop();}
-    @Override protected void onDestroy(){if(premium!=null)premium.stopTorch();if(picker!=null){picker.onReceiveValue(null);picker=null;}clearExport();if(web!=null){exitFull();web.destroy();web=null;}super.onDestroy();}
+    @Override protected void onDestroy(){if(premium!=null)premium.release();if(picker!=null){picker.onReceiveValue(null);picker=null;}clearExport();if(web!=null){exitFull();web.destroy();web=null;}super.onDestroy();}
 }

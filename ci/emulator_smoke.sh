@@ -94,16 +94,42 @@ for attempt in 1 2; do
     sleep 3
     adb_device shell uiautomator dump /sdcard/tw-ui.xml >/dev/null 2>&1 || continue
     ui=$(adb_device shell cat /sdcard/tw-ui.xml) || continue
-    if grep -q 'Touch feedback' <<< "$ui"; then good=true; break; fi
+    if grep -q 'Touch feedback' <<< "$ui" && grep -q 'Android Lab' <<< "$ui"; then good=true; break; fi
   done
   [[ "$good" == true ]] || { echo "::error::Workspace UI not detected on launch $attempt"; exit 1; }
   adb_device shell pidof com.techwadh.studio >/dev/null
 done
+# Exercise the native feedback settings on the actual emulator; sound audibility
+# cannot be measured on a headless/no-audio runner.
+adb_device shell uiautomator dump /sdcard/tw-ui.xml >/dev/null
+adb_device shell cat /sdcard/tw-ui.xml > "$RUNNER_TEMP/tw-ui.xml"
+coords=$(python - "$RUNNER_TEMP/tw-ui.xml" <<'PY'
+import sys,re,xml.etree.ElementTree as E
+root=E.parse(sys.argv[1]).getroot()
+for n in root.iter('node'):
+    if n.get('text')=='Touch feedback' or n.get('content-desc')=='Touch feedback':
+        a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds','')))
+        if c>a and d>b:
+            print((a+c)//2,(b+d)//2);break
+else: raise SystemExit('Native feedback button not found')
+PY
+)
+read -r x y <<< "$coords"
+adb_device shell input tap "$x" "$y"
+dialog=false
+for i in $(seq 1 10); do
+  sleep 2
+  adb_device shell uiautomator dump /sdcard/tw-ui.xml >/dev/null 2>&1 || continue
+  dialog_ui=$(adb_device shell cat /sdcard/tw-ui.xml) || continue
+  if grep -qi 'test sound' <<< "$dialog_ui" && grep -qi 'media volume' <<< "$dialog_ui"; then dialog=true; break; fi
+done
+[[ "$dialog" == true ]] || { echo "::error::Native sound settings did not open"; exit 1; }
+adb_device shell input keyevent 4
 python - <<'PY'
 import json
 from pathlib import Path
 p=Path('delivery/verification.json')
 d=json.loads(p.read_text())
-d['emulator_smoke']='PASS: Android 35 x86_64 install and two cold launches, trusted workspace UI visible'
+d['emulator_smoke']='PASS: Android 35 x86_64 install and two cold launches, trusted workspace UI and native feedback settings visible; acoustic playback requires physical device test'
 p.write_text(json.dumps(d,indent=2)+'\n')
 PY

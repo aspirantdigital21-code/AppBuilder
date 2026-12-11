@@ -93,7 +93,7 @@ def main():
         sha=api(f"{BASE}/commits/main")["sha"]
         print("Latest commit:",sha,flush=True)
         items=runs(sha)
-    if "--status-only" in sys.argv and not items:
+    if ("--status-only" in sys.argv or "--run-id" in sys.argv) and not items:
         for _ in range(12):
             time.sleep(5)
             items=runs(sha)

@@ -17,7 +17,11 @@ import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.HapticFeedbackConstants;
-import android.view.SoundEffectConstants;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.SoundPool;
+import android.media.ToneGenerator;
+import android.util.Log;
 import android.webkit.WebView;
 import android.widget.Toast;
 
@@ -29,15 +33,35 @@ final class PremiumControls {
     private CameraManager camera;
     private String activeTorch;
     private long lastClick;
-    PremiumControls(Activity a,WebView w){activity=a;web=w;prefs=a.getSharedPreferences("tw-feedback",Context.MODE_PRIVATE);}
+    private SoundPool pool;
+    private int clickSample;
+    private boolean soundReady;
+    private ToneGenerator fallbackTone;
+    PremiumControls(Activity a,WebView w){activity=a;web=w;prefs=a.getSharedPreferences("tw-feedback",Context.MODE_PRIVATE);initSound();}
+    private void initSound(){
+        try{AudioAttributes attrs=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+            pool=new SoundPool.Builder().setMaxStreams(2).setAudioAttributes(attrs).build();
+            pool.setOnLoadCompleteListener((p,id,status)->{if(p==pool&&id==clickSample)soundReady=status==0;});
+            clickSample=pool.load(activity,R.raw.tw_click,1);
+        }catch(RuntimeException e){Log.w("TWFeedback","Click sample initialization unavailable",e);}
+    }
+    private boolean playClick(){
+        if(!prefs.getBoolean("sound",true))return false;
+        try{if(pool!=null&&soundReady&&pool.play(clickSample,.65f,.65f,1,0,1f)!=0){Log.i("TWFeedback","Click playback requested: sample");return true;}}catch(RuntimeException e){Log.w("TWFeedback","Sample playback unavailable",e);}
+        try{if(fallbackTone==null)fallbackTone=new ToneGenerator(AudioManager.STREAM_MUSIC,35);boolean played=fallbackTone.startTone(ToneGenerator.TONE_PROP_BEEP2,35);if(played)Log.i("TWFeedback","Click playback requested: fallback");return played;}catch(RuntimeException e){Log.w("TWFeedback","Fallback playback unavailable",e);return false;}
+    }
+    void release(){stopTorch();soundReady=false;if(pool!=null){pool.release();pool=null;}if(fallbackTone!=null){fallbackTone.release();fallbackTone=null;}}
+
     void click(){
         long now=android.os.SystemClock.elapsedRealtime();if(now-lastClick<70)return;lastClick=now;
         if(prefs.getBoolean("haptic",true))web.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-        if(prefs.getBoolean("sound",true))web.playSoundEffect(SoundEffectConstants.CLICK);
+        playClick();
     }
     void settings(){
         String[] keys={"haptic","sound","animation"};boolean[] enabled={prefs.getBoolean(keys[0],true),prefs.getBoolean(keys[1],true),prefs.getBoolean(keys[2],true)};
-        new AlertDialog.Builder(activity).setTitle("TECHWADH · Touch feedback").setMultiChoiceItems(new String[]{"Touch haptic","Click sound (system setting)","Click animation"},enabled,(d,i,on)->{prefs.edit().putBoolean(keys[i],on).apply();sync();}).setPositiveButton("Done",null).show();
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("TECHWADH · Touch feedback").setMultiChoiceItems(new String[]{"Touch haptic","Click sound (media volume)","Click animation"},enabled,(d,i,on)->{prefs.edit().putBoolean(keys[i],on).apply();sync();if(i==1&&on)playClick();}).setPositiveButton("Done",null).setNeutralButton("Test sound",null).create();
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{if(!prefs.getBoolean("sound",true)){Toast.makeText(activity,"Enable Click sound first",Toast.LENGTH_SHORT).show();return;}if(!playClick())Toast.makeText(activity,"Sound unavailable on this device",Toast.LENGTH_SHORT).show();else Toast.makeText(activity,"Test played · check media volume / audio output",Toast.LENGTH_SHORT).show();});
     }
     void sync(){web.evaluateJavascript("document.documentElement.classList.toggle('tw-motion-off',"+(!prefs.getBoolean("animation",true))+")",null);}
     void hardware(){

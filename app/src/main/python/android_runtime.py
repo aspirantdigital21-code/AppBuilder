@@ -8,6 +8,7 @@ from pathlib import Path
 from http.server import ThreadingHTTPServer
 import techwadh_core as core
 import native_media
+from premium_ui import PREMIUM_UI
 _media_exe=None
 
 # Original core remains byte-for-byte intact; only the Android runtime redirects its media call.
@@ -23,12 +24,11 @@ _root = None
 # Main-frame-only native messages are further restricted by AndroidX WebKit.
 EXPORT_JS = r'''<script>(()=>{let busy=false;async function save(a){if(busy)return;busy=true;try{if(!window.TWExport)throw Error('Native export unavailable on this WebView');const blob=await (await fetch(a.href)).blob();if(blob.size<1||blob.size>48*1024*1024)throw Error('Export must be 1 byte–48 MiB');TWExport.postMessage(JSON.stringify({type:'begin',name:a.download,mime:blob.type,size:blob.size}));for(let i=0;i<blob.size;i+=131072){const data=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(blob.slice(i,i+131072))});TWExport.postMessage(JSON.stringify({type:'chunk',data}));}TWExport.postMessage(JSON.stringify({type:'end'}));}catch(err){try{TWExport.postMessage(JSON.stringify({type:'abort'}))}catch(_){}alert('Export failed: '+err.message)}finally{busy=false}}function match(a){return a&&a.hasAttribute('download')&&a.href.startsWith('blob:')}const click=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(match(this)){save(this);return}return click.call(this)};document.addEventListener('click',e=>{const a=e.target.closest?.('a[download]');if(match(a)){e.preventDefault();save(a)}},true)})();</script>'''
 
-PREMIUM_JS = r'''<style>button.tw-pressed,a.tw-pressed,[role=button].tw-pressed{transform:scale(.96);filter:brightness(1.18);transition:transform 90ms ease,filter 90ms ease}.tw-motion-off .tw-pressed{transform:none;filter:none;transition:none}@media(prefers-reduced-motion:reduce){.tw-pressed{transform:none!important;filter:none!important;transition:none!important}}#twNativeTools{display:flex;gap:8px;flex-wrap:wrap;padding:6px 0}</style><script>(()=>{const send=x=>{if(window.TWPremium)TWPremium.postMessage(x)};document.addEventListener('click',e=>{const b=e.target.closest?.('button,a,[role=button],input[type=button],input[type=submit]');if(!e.isTrusted||!b||b.disabled)return;send('click');b.classList.add('tw-pressed');setTimeout(()=>b.classList.remove('tw-pressed'),120)},true);if(window.TWPremium){const host=document.querySelector('main header')||document.querySelector('main')||document.body;const row=document.createElement('div');row.id='twNativeTools';for(const [label,action] of [['Touch feedback','settings'],['Android Lab','hardware']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=e=>{if(e.isTrusted)send(action)};row.append(b)}host.prepend(row)}})();</script>'''
 
 def _port_page(page):
     page = page.replace('V13.3', 'V14').replace('FFmpeg missing — Termux: pkg install ffmpeg','Native media processing not available in this build')
     head, sep, tail = page.rpartition('</body>')
-    return head + EXPORT_JS + PREMIUM_JS + sep + tail if sep else page + EXPORT_JS + PREMIUM_JS
+    return head + EXPORT_JS + PREMIUM_UI + sep + tail if sep else page + EXPORT_JS + PREMIUM_UI
 
 class AndroidHandler(core.Handler):
     def session_ok(self):
