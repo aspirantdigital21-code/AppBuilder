@@ -125,11 +125,64 @@ for i in $(seq 1 10); do
 done
 [[ "$dialog" == true ]] || { echo "::error::Native sound settings did not open"; exit 1; }
 adb_device shell input keyevent 4
+# Exercise real WebView buttons and native persistence, not just source strings.
+ui_dump() {
+  adb_device shell uiautomator dump /sdcard/tw-ui.xml >/dev/null 2>&1 &&
+  adb_device shell cat /sdcard/tw-ui.xml > "$RUNNER_TEMP/tw-ui.xml"
+}
+find_control() {
+  python - "$RUNNER_TEMP/tw-ui.xml" "$1" <<'PY'
+import sys,re,xml.etree.ElementTree as E
+root=E.parse(sys.argv[1]).getroot()
+for n in root.iter('node'):
+    if sys.argv[2] in (n.get('text'),n.get('content-desc')):
+        bounds=list(map(int,re.findall(r'\d+',n.get('bounds',''))))
+        if len(bounds)==4 and bounds[2]>bounds[0] and bounds[3]>bounds[1]:
+            print((bounds[0]+bounds[2])//2,(bounds[1]+bounds[3])//2)
+            break
+else: raise SystemExit(1)
+PY
+}
+wait_control() {
+  local name="$1" pos
+  for n in $(seq 1 12); do
+    if ui_dump && pos=$(find_control "$name"); then printf '%s\n' "$pos"; return 0; fi
+    sleep 2
+  done
+  echo "::error::UI control not found: $name" >&2
+  return 1
+}
+tap_control() {
+  local pos x y
+  pos=$(wait_control "$1")
+  read -r x y <<< "$pos"
+  adb_device shell input tap "$x" "$y"
+}
+tap_control 'Compact layout'
+wait_control 'Comfort layout' >/dev/null
+adb_device shell am force-stop com.techwadh.studio
+adb_device shell am start -W -n com.techwadh.studio/.MainActivity
+wait_control 'Comfort layout' >/dev/null
+tap_control 'Comfort layout'
+wait_control 'Compact layout' >/dev/null
+tap_control 'Fullscreen'
+wait_control 'Exit fullscreen' >/dev/null
+hidden=false
+for n in $(seq 1 10); do
+  lines=$(adb_device logcat -d -s TWDisplay:D)
+  if grep -q 'System bars hidden' <<< "$lines"; then hidden=true; break; fi
+  sleep 1
+done
+[[ "$hidden" == true ]] || { echo "::error::Native immersive bars not confirmed hidden"; exit 1; }
+tap_control 'Exit fullscreen'
+wait_control 'Fullscreen' >/dev/null
+echo "Compact persistence and native fullscreen enter/exit PASS"
+
 python - <<'PY'
 import json
 from pathlib import Path
 p=Path('delivery/verification.json')
 d=json.loads(p.read_text())
-d['emulator_smoke']='PASS: Android 35 x86_64 install and two cold launches, trusted workspace UI and native feedback settings visible; acoustic playback requires physical device test'
+d['emulator_smoke']='PASS: Android 35 x86_64 install and two cold launches, trusted workspace UI and native feedback settings visible; compact persistence and immersive enter/exit tested; acoustic playback requires physical device test'
 p.write_text(json.dumps(d,indent=2)+'\n')
 PY

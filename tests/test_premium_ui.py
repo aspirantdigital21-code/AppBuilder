@@ -15,8 +15,12 @@ class PremiumUITests(unittest.TestCase):
             html=_port_page(page)
             self.assertIn('id="twPhaseOne"',html)
             self.assertIn("header.after(row)",html)
-            self.assertIn("V14.0.2",html)
+            self.assertIn("V14.0.3",html)
             self.assertIn("height:100%!important",html)
+            self.assertIn("window.twDisplaySync",html)
+            self.assertIn("tw-density-compact",html)
+            self.assertIn("Exit fullscreen",html)
+            self.assertIn("pointercancel",html)
             js=re.findall(r'<script>(.*?)</script>',html,re.S)[-1]
             r=subprocess.run(['node','--check','-'],input=js,text=True,capture_output=True)
             self.assertEqual(r.returncode,0,r.stderr)

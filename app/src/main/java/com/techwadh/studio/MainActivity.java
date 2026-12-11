@@ -10,6 +10,9 @@ import android.os.Bundle;
 import android.util.Base64;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.content.SharedPreferences;
+import android.util.Log;
 import android.webkit.*;
 import android.widget.*;
 import androidx.webkit.WebViewCompat;
@@ -29,6 +32,8 @@ public final class MainActivity extends Activity {
     private WebView web;
     private String origin;
     private PremiumControls premium;
+    private SharedPreferences displayPrefs;
+    private boolean immersive, compact;
     private ValueCallback<Uri[]> picker;
     private View custom;
     private WebChromeClient.CustomViewCallback customCallback;
@@ -40,12 +45,16 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
+        displayPrefs=getSharedPreferences("tw-display",MODE_PRIVATE);
+        immersive=displayPrefs.getBoolean("immersive",false);
+        compact=displayPrefs.getBoolean("compact",false);
         root=new FrameLayout(this); root.setBackgroundColor(0xff0c111c); setContentView(root);
         if(Build.VERSION.SDK_INT>=30){
             getWindow().setDecorFitsSystemWindows(false);
-            root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets in=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(in.left,in.top,in.right,in.bottom);return i;});
+            root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets in=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(in.left,in.top,in.right,in.bottom);if(immersive&&!i.isVisible(WindowInsets.Type.statusBars())&&!i.isVisible(WindowInsets.Type.navigationBars()))Log.d("TWDisplay","System bars hidden");return i;});
         }
         message("TECHWADH V14\nStarting private workspace…");
+        applyDisplay();
         EXEC.execute(()->{
             try {
                 if(!Python.isStarted()) Python.start(new AndroidPlatform(getApplicationContext()));
@@ -65,11 +74,11 @@ public final class MainActivity extends Activity {
         WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);s.setMediaPlaybackRequiresUserGesture(true);
         CookieManager cm=CookieManager.getInstance();cm.setAcceptCookie(true);cm.setAcceptThirdPartyCookies(web,false);
         if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){
-            WebViewCompat.addWebMessageListener(web,"TWPremium",Collections.singleton(origin),(v,m,o,main,reply)->{if(main&&local(o)&&page(Uri.parse(v.getUrl()==null?"":v.getUrl()))){String x=m.getData();if("click".equals(x))premium.click();else if("settings".equals(x))premium.settings();else if("hardware".equals(x))premium.hardware();}});
+            WebViewCompat.addWebMessageListener(web,"TWPremium",Collections.singleton(origin),(v,m,o,main,reply)->{if(main&&local(o)&&page(Uri.parse(v.getUrl()==null?"":v.getUrl()))){String x=m.getData();if("click".equals(x))premium.click();else if("settings".equals(x))premium.settings();else if("hardware".equals(x))premium.hardware();else if("fullscreen".equals(x))setImmersive(!immersive);else if("compact".equals(x)){compact=!compact;displayPrefs.edit().putBoolean("compact",compact).apply();syncDisplay();}}});
             WebViewCompat.addWebMessageListener(web,"TWExport",Collections.singleton(origin),(v,m,o,main,reply)->{if(main&&local(o)&&page(Uri.parse(v.getUrl()==null?"":v.getUrl())))export(m.getData());});
         }
         web.setWebViewClient(new WebViewClient(){
-            @Override public void onPageFinished(WebView v,String url){if(page(Uri.parse(url)))premium.sync();}
+            @Override public void onPageFinished(WebView v,String url){if(page(Uri.parse(url))){premium.sync();syncDisplay();applyDisplay();}}
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
                 Uri u=r.getUrl();if(!r.isForMainFrame())return !("about".equals(u.getScheme())||"data".equals(u.getScheme())||"blob".equals(u.getScheme()));
                 if(page(u))return false;
@@ -90,9 +99,38 @@ public final class MainActivity extends Activity {
         web.setDownloadListener((u,a,c,m,n)->toast("Use the in-app export button. Unsupported direct download."));
         cm.setCookie(url,"TWSession="+d.getString("session")+"; Path=/; HttpOnly; SameSite=Strict",ok->{if(!isFinishing()&&!isDestroyed()){if(Boolean.TRUE.equals(ok))web.loadUrl(url);else message("Private session could not initialize.");}});
     }
+    private void setImmersive(boolean enabled){
+        immersive=enabled;
+        displayPrefs.edit().putBoolean("immersive",enabled).apply();
+        applyDisplay();syncDisplay();
+    }
+    @SuppressWarnings("deprecation")
+    private void applyDisplay(){
+        if(Build.VERSION.SDK_INT>=30){
+            WindowInsetsController controller=getWindow().getInsetsController();
+            if(controller!=null){
+                if(immersive){
+                    controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    controller.hide(WindowInsets.Type.systemBars());
+                }else controller.show(WindowInsets.Type.systemBars());
+            }
+        }else{
+            getWindow().getDecorView().setSystemUiVisibility(immersive?
+                View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY:0);
+        }
+        if(root!=null)root.requestApplyInsets();
+    }
+    private void syncDisplay(){
+        if(web!=null&&page(Uri.parse(web.getUrl()==null?"":web.getUrl())))
+            web.evaluateJavascript("window.twDisplaySync&&window.twDisplaySync("+immersive+","+compact+")",null);
+    }
+    @Override public void onWindowFocusChanged(boolean hasFocus){
+        super.onWindowFocusChanged(hasFocus);
+        if(hasFocus&&displayPrefs!=null&&immersive)applyDisplay();
+    }
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     private void exitFull(){if(custom==null)return;root.removeView(custom);custom=null;web.setVisibility(View.VISIBLE);if(customCallback!=null)customCallback.onCustomViewHidden();customCallback=null;}
-    @Override public void onBackPressed(){if(custom!=null){exitFull();return;}if(web!=null&&web.canGoBack()){web.goBack();return;}super.onBackPressed();}
+    @Override public void onBackPressed(){if(custom!=null){exitFull();return;}if(immersive){setImmersive(false);return;}if(web!=null&&web.canGoBack()){web.goBack();return;}super.onBackPressed();}
     private void clearExport(){try{if(stream!=null)stream.close();}catch(IOException ignored){}stream=null;if(temp!=null)temp.delete();temp=null;received=expected=0;saving=false;}
     private void export(String payload){
         try{

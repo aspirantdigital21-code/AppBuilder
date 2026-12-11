@@ -66,16 +66,73 @@ button.tw-pressed,a.tw-pressed,[role=button].tw-pressed{transform:scale(.97);fil
 .tw-motion-off .tw-pressed{transform:none;filter:none;transition:none}
 @media(prefers-reduced-motion:reduce){.tw-pressed{transform:none!important;filter:none!important;transition:none!important}}
 @media(min-width:780px){body>main.tw-main{padding:0 20px!important}#twNativeTools{grid-template-columns:repeat(2,minmax(0,200px));justify-content:start}#homePanel .navgrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* V14.0.3: fixed workspace chrome; only the workspace content scrolls. */
+main.tw-main>header{background:linear-gradient(110deg,var(--panel),var(--bg))!important;border-radius:0 0 13px 13px;padding-inline:7px!important}
+#twNativeTools{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px 44px!important;gap:5px!important;padding-top:4px!important}
+#twNativeTools button{min-height:44px!important;padding:4px!important;white-space:normal;line-height:1.12;gap:4px}
+#twNativeTools button[data-action="compact"],#twNativeTools button[data-action="fullscreen"]{font-size:18px!important;min-width:44px}
+#twNativeTools button[aria-pressed="true"]{border-color:var(--accent)!important;color:var(--accent)!important;background:var(--panel)!important}
+main.tw-main>.tw-bottom{background:linear-gradient(180deg,var(--panel),var(--bg))!important;border-radius:14px 14px 0 0!important;padding:4px 2px!important}
+main.tw-main>.tw-bottom button[aria-current="true"]{box-shadow:inset 0 0 12px #69e5d31a,0 2px 9px #0003}
+main.tw-main .tw-viewport>section.panel,#homePanel .navtile,#homePanel .stat{background-image:linear-gradient(145deg,#ffffff06,transparent 65%);box-shadow:inset 0 1px 0 #ffffff08,0 3px 12px #0002}
+main.tw-main .tw-viewport .tw-panel-tools{border-radius:10px}
+main.tw-main>.tw-shellbar{box-shadow:0 4px 12px #0001;z-index:24}
+main.tw-main button,main.tw-main a.button{transition:transform 120ms ease,filter 120ms ease,background-color 160ms ease,border-color 160ms ease,box-shadow 160ms ease}
+main.tw-main button.tw-pressed,main.tw-main a.tw-pressed{transform:scale(.965);filter:brightness(1.12)}
+.tw-motion-off main.tw-main button,.tw-motion-off main.tw-main a.button{transition:none!important}
+.tw-motion-off main.tw-main .tw-pressed{transform:none!important;filter:none!important}
+@media(prefers-reduced-motion:reduce){main.tw-main button,main.tw-main a.button{transition:none!important}main.tw-main .tw-pressed{transform:none!important;filter:none!important}}
+html.tw-density-compact body>main.tw-main{padding-inline:7px!important}
+html.tw-density-compact main.tw-main>header{min-height:44px!important;padding-block:4px!important}
+html.tw-density-compact main.tw-main>.tw-viewport{padding-block:4px!important}
+html.tw-density-compact main.tw-main>.tw-viewport>section.panel{padding:8px!important;border-radius:12px!important}
+html.tw-density-compact main.tw-main .tw-compact-hero{padding:8px 10px!important;margin-bottom:5px!important}
+html.tw-density-compact #homePanel .navgrid{gap:5px!important;margin-top:5px!important}
+html.tw-density-compact #homePanel .navtile{min-height:46px!important;padding:6px!important;gap:5px}
+html.tw-density-compact #homePanel .dashstats{gap:5px!important;margin:5px 0!important}
+html.tw-density-compact #homePanel .stat{padding:6px!important}
+html.tw-density-compact #workspace #idea{min-height:88px!important}
+html.tw-density-compact main.tw-main>.tw-bottom button{min-height:44px!important}
+html.tw-focus main.tw-main>.tw-bottom{display:none!important}
+html.tw-focus #twNativeTools{grid-template-columns:minmax(0,1fr) 44px!important}
+html.tw-focus #twNativeTools button:not([data-action="fullscreen"]){display:none!important}
+html.tw-focus #twNativeTools button[data-action="fullscreen"]{grid-column:1/-1;justify-content:center;font-size:12px!important}
+html.tw-focus main.tw-main>.tw-viewport{padding-bottom:3px!important}
+@media(min-width:780px){#twNativeTools{grid-template-columns:160px 160px 44px 44px!important;justify-content:start}html.tw-focus #twNativeTools{grid-template-columns:minmax(0,220px)!important}}
+
 </style><script>(()=>{'use strict';
 const main=document.querySelector('body>main'),header=main?.querySelector(':scope>header');
 if(!main||!header)return;
 const send=x=>{if(window.TWPremium)TWPremium.postMessage(x)};
-document.addEventListener('click',e=>{const b=e.target.closest?.('button,a,summary,[role=button],input[type=button],input[type=submit],input[type=checkbox]');if(!e.isTrusted||!b||b.disabled)return;send('click');b.classList.add('tw-pressed');setTimeout(()=>b.classList.remove('tw-pressed'),120)},true);
-const tag=header.querySelector('.tag,.pill');if(tag){tag.textContent='V14.0.2';tag.setAttribute('aria-label','V14.0.2 Premium')}
+const target=e=>e.target.closest?.('button,a,summary,[role=button],input[type=button],input[type=submit],input[type=checkbox]');
+let pressed=null;
+const release=()=>{if(pressed){pressed.classList.remove('tw-pressed');pressed=null}};
+document.addEventListener('pointerdown',e=>{const b=target(e);if(!e.isTrusted||!e.isPrimary||!b||b.disabled)return;release();pressed=b;b.classList.add('tw-pressed')},true);
+for(const name of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(name,release,true);
+window.addEventListener('blur',release);
+document.addEventListener('click',e=>{const b=target(e);if(!e.isTrusted||!b||b.disabled)return;send('click');if(e.detail===0){b.classList.add('tw-pressed');setTimeout(()=>b.classList.remove('tw-pressed'),110)}},true);
+const tag=header.querySelector('.tag,.pill');if(tag){tag.textContent='V14.0.3';tag.setAttribute('aria-label','V14.0.3 Premium')}
 main.querySelectorAll('.tw-compact-hero h2 br').forEach(b=>b.replaceWith(document.createTextNode(' ')));
 const refresh=document.getElementById('homeRefresh');if(refresh){refresh.textContent='↻';refresh.setAttribute('aria-label','Refresh command center');refresh.title='Refresh'}
 const icons={Tools:'M3 10l9-7 9 7v10h-6v-6H9v6H3z',Build:'M12 4v16M4 12h16',Apps:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',Review:'M12 3l9 9-9 9-9-9zM9 12l2 2 4-4',Preview:'M8 4l12 8-12 8z'};
 const ns='http://www.w3.org/2000/svg';
 main.querySelectorAll('.tw-bottom button').forEach(b=>{const a=b.children[0],label=b.children[1]?.textContent;if(!a||!icons[label])return;const svg=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');p.setAttribute('d',icons[label]);svg.append(p);a.replaceChildren(svg);a.setAttribute('aria-hidden','true')});
-if(window.TWPremium&&!document.getElementById('twNativeTools')){const row=document.createElement('div');row.id='twNativeTools';row.setAttribute('role','group');row.setAttribute('aria-label','Native quick actions');for(const [label,action,icon] of [['Touch feedback','settings','◉'],['Android Lab','hardware','⌘']]){const b=document.createElement('button');b.type='button';b.setAttribute('aria-label',label);const mark=document.createElement('span');mark.className='tw-action-icon';mark.setAttribute('aria-hidden','true');mark.textContent=icon;b.append(mark,document.createTextNode(label));b.onclick=e=>{if(e.isTrusted)send(action)};row.append(b)}header.after(row)}
+if(window.TWPremium&&!document.getElementById('twNativeTools')){
+const row=document.createElement('div');row.id='twNativeTools';row.setAttribute('role','group');row.setAttribute('aria-label','Native quick actions');
+for(const [label,action,icon,short] of [['Touch feedback','settings','◉','Touch feedback'],['Android Lab','hardware','⌘','Android Lab'],['Compact layout','compact','▤',''],['Fullscreen','fullscreen','⛶','']]){
+const b=document.createElement('button');b.type='button';b.dataset.action=action;b.setAttribute('aria-label',label);b.title=label;
+const mark=document.createElement('span');mark.className='tw-action-icon';mark.setAttribute('aria-hidden','true');mark.textContent=icon;
+const text=document.createElement('span');text.className='tw-action-text';text.textContent=short;b.append(mark,text);b.onclick=e=>{if(e.isTrusted)send(action)};row.append(b);
+}
+header.after(row);
+window.twDisplaySync=(focus,compact)=>{
+document.documentElement.classList.toggle('tw-focus',focus);
+document.documentElement.classList.toggle('tw-density-compact',compact);
+const full=row.querySelector('[data-action="fullscreen"]'),density=row.querySelector('[data-action="compact"]');
+full.setAttribute('aria-pressed',String(focus));full.setAttribute('aria-label',focus?'Exit fullscreen':'Fullscreen');full.title=full.getAttribute('aria-label');full.querySelector('.tw-action-icon').textContent=focus?'↙':'⛶';full.querySelector('.tw-action-text').textContent=focus?'Exit fullscreen':'';
+density.setAttribute('aria-pressed',String(compact));density.setAttribute('aria-label',compact?'Comfort layout':'Compact layout');density.title=density.getAttribute('aria-label');density.querySelector('.tw-action-icon').textContent=compact?'▥':'▤';
+};
+window.twDisplaySync(false,false);
+}
 })();</script>'''

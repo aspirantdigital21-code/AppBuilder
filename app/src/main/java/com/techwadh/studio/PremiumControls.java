@@ -54,12 +54,30 @@ final class PremiumControls {
 
     void click(){
         long now=android.os.SystemClock.elapsedRealtime();if(now-lastClick<70)return;lastClick=now;
-        if(prefs.getBoolean("haptic",true))web.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+        playHaptic();
         playClick();
+    }
+    private void playHaptic(){
+        if(!prefs.getBoolean("haptic",true))return;
+        if(android.provider.Settings.System.getInt(activity.getContentResolver(),android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED,1)==0)return;
+        int strength=prefs.getInt("haptic_strength",0);
+        if(strength!=0&&Build.VERSION.SDK_INT>=26){
+            try{Vibrator v=(Vibrator)activity.getSystemService(Context.VIBRATOR_SERVICE);
+                if(v!=null&&v.hasVibrator()&&v.hasAmplitudeControl()){
+                    v.vibrate(VibrationEffect.createOneShot(strength==1?13:20,strength==1?45:95));return;
+                }
+            }catch(RuntimeException e){Log.w("TWFeedback","Custom haptic unavailable",e);}
+        }
+        web.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+    }
+    private void hapticSettings(){
+        new AlertDialog.Builder(activity).setTitle("Haptic intensity")
+            .setSingleChoiceItems(new String[]{"System default","Light","Medium"},prefs.getInt("haptic_strength",0),(d,i)->{prefs.edit().putInt("haptic_strength",i).apply();playHaptic();d.dismiss();})
+            .setNegativeButton("Cancel",null).show();
     }
     void settings(){
         String[] keys={"haptic","sound","animation"};boolean[] enabled={prefs.getBoolean(keys[0],true),prefs.getBoolean(keys[1],true),prefs.getBoolean(keys[2],true)};
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("TECHWADH · Touch feedback").setMultiChoiceItems(new String[]{"Touch haptic","Click sound (media volume)","Click animation"},enabled,(d,i,on)->{prefs.edit().putBoolean(keys[i],on).apply();sync();if(i==1&&on)playClick();}).setPositiveButton("Done",null).setNeutralButton("Test sound",null).create();
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("TECHWADH · Touch feedback").setMultiChoiceItems(new String[]{"Touch haptic","Click sound (media volume)","Click animation"},enabled,(d,i,on)->{prefs.edit().putBoolean(keys[i],on).apply();sync();if(i==1&&on)playClick();}).setPositiveButton("Done",null).setNegativeButton("Haptics",(d,i)->hapticSettings()).setNeutralButton("Test sound",null).create();
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{if(!prefs.getBoolean("sound",true)){Toast.makeText(activity,"Enable Click sound first",Toast.LENGTH_SHORT).show();return;}if(!playClick())Toast.makeText(activity,"Sound unavailable on this device",Toast.LENGTH_SHORT).show();else Toast.makeText(activity,"Test played · check media volume / audio output",Toast.LENGTH_SHORT).show();});
     }
