@@ -177,12 +177,27 @@ done
 tap_control 'Exit fullscreen'
 wait_control 'Fullscreen' >/dev/null
 echo "Compact persistence and native fullscreen enter/exit PASS"
+# Verify real workspace search, route pinning and persistence.
+tap_control 'Search workspace'
+# Root workspace has a known template route.
+tap_control 'Pin Templates · Create'
+wait_control 'Unpin Templates · Create' >/dev/null
+tap_control 'Close'
+adb_device shell am force-stop com.techwadh.studio
+adb_device shell am start -W -n com.techwadh.studio/.MainActivity
+tap_control 'Search workspace'
+wait_control 'Unpin Templates · Create' >/dev/null
+tap_control 'Unpin Templates · Create'
+wait_control 'Pin Templates · Create' >/dev/null
+tap_control 'Close'
+echo "Workspace search and pin persistence PASS"
+
 
 python - <<'PY'
 import json
 from pathlib import Path
 p=Path('delivery/verification.json')
 d=json.loads(p.read_text())
-d['emulator_smoke']='PASS: Android 35 x86_64 install and two cold launches, trusted workspace UI and native feedback settings visible; compact persistence and immersive enter/exit tested; acoustic playback requires physical device test'
+d['emulator_smoke']='PASS: Android 35 x86_64 install and two cold launches, trusted workspace UI and native feedback settings visible; compact persistence, immersive enter/exit and workspace pin persistence tested; acoustic playback requires physical device test'
 p.write_text(json.dumps(d,indent=2)+'\n')
 PY

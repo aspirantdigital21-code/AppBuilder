@@ -74,7 +74,7 @@ public final class MainActivity extends Activity {
         WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);s.setMediaPlaybackRequiresUserGesture(true);
         CookieManager cm=CookieManager.getInstance();cm.setAcceptCookie(true);cm.setAcceptThirdPartyCookies(web,false);
         if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){
-            WebViewCompat.addWebMessageListener(web,"TWPremium",Collections.singleton(origin),(v,m,o,main,reply)->{if(main&&local(o)&&page(Uri.parse(v.getUrl()==null?"":v.getUrl()))){String x=m.getData();if("click".equals(x))premium.click();else if("settings".equals(x))premium.settings();else if("hardware".equals(x))premium.hardware();else if("fullscreen".equals(x))setImmersive(!immersive);else if("compact".equals(x)){compact=!compact;displayPrefs.edit().putBoolean("compact",compact).apply();syncDisplay();}}});
+            WebViewCompat.addWebMessageListener(web,"TWPremium",Collections.singleton(origin),(v,m,o,main,reply)->{if(main&&local(o)&&page(Uri.parse(v.getUrl()==null?"":v.getUrl()))){String x=m.getData();if("click".equals(x))premium.click();else if("settings".equals(x))premium.settings();else if("hardware".equals(x))premium.hardware();else if("fullscreen".equals(x))setWorkspaceImmersive(!immersive);else if("compact".equals(x)){compact=!compact;displayPrefs.edit().putBoolean("compact",compact).apply();syncDisplay();}}});
             WebViewCompat.addWebMessageListener(web,"TWExport",Collections.singleton(origin),(v,m,o,main,reply)->{if(main&&local(o)&&page(Uri.parse(v.getUrl()==null?"":v.getUrl())))export(m.getData());});
         }
         web.setWebViewClient(new WebViewClient(){
@@ -99,7 +99,7 @@ public final class MainActivity extends Activity {
         web.setDownloadListener((u,a,c,m,n)->toast("Use the in-app export button. Unsupported direct download."));
         cm.setCookie(url,"TWSession="+d.getString("session")+"; Path=/; HttpOnly; SameSite=Strict",ok->{if(!isFinishing()&&!isDestroyed()){if(Boolean.TRUE.equals(ok))web.loadUrl(url);else message("Private session could not initialize.");}});
     }
-    private void setImmersive(boolean enabled){
+    private void setWorkspaceImmersive(boolean enabled){
         immersive=enabled;
         displayPrefs.edit().putBoolean("immersive",enabled).apply();
         applyDisplay();syncDisplay();
@@ -130,7 +130,7 @@ public final class MainActivity extends Activity {
     }
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     private void exitFull(){if(custom==null)return;root.removeView(custom);custom=null;web.setVisibility(View.VISIBLE);if(customCallback!=null)customCallback.onCustomViewHidden();customCallback=null;}
-    @Override public void onBackPressed(){if(custom!=null){exitFull();return;}if(immersive){setImmersive(false);return;}if(web!=null&&web.canGoBack()){web.goBack();return;}super.onBackPressed();}
+    @Override public void onBackPressed(){if(custom!=null){exitFull();return;}if(immersive){setWorkspaceImmersive(false);return;}if(web!=null&&web.canGoBack()){web.goBack();return;}super.onBackPressed();}
     private void clearExport(){try{if(stream!=null)stream.close();}catch(IOException ignored){}stream=null;if(temp!=null)temp.delete();temp=null;received=expected=0;saving=false;}
     private void export(String payload){
         try{
