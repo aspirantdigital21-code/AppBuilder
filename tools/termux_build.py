@@ -79,9 +79,20 @@ def main():
     if not shutil.which("gh"):
         raise SystemExit("Existing gh required. No package installed.")
     subprocess.run(["gh","auth","status"],check=True)
-    sha=api(f"{BASE}/commits/main")["sha"]
-    print("Latest commit:",sha,flush=True)
-    items=runs(sha)
+    if "--run-id" in sys.argv:
+        idx=sys.argv.index("--run-id")
+        if idx+1>=len(sys.argv) or not sys.argv[idx+1].isdigit():
+            raise SystemExit("Expected numeric --run-id.")
+        selected=api(f"{BASE}/actions/runs/{sys.argv[idx+1]}")
+        if selected.get("head_branch")!="main" or selected.get("event") not in ("push","workflow_dispatch") or selected.get("path","").split("@")[0]!=".github/workflows/android.yml" or selected.get("head_repository",{}).get("full_name")!=REPO:
+            raise SystemExit("Unexpected build origin.")
+        sha=selected["head_sha"]
+        items=[selected]
+        print("Selected build commit:",sha,flush=True)
+    else:
+        sha=api(f"{BASE}/commits/main")["sha"]
+        print("Latest commit:",sha,flush=True)
+        items=runs(sha)
     if "--status-only" in sys.argv and not items:
         for _ in range(12):
             time.sleep(5)
@@ -96,7 +107,7 @@ def main():
     else:
         if items:
             print("Previous build:",items[0]["id"],items[0]["conclusion"])
-        if "--status-only" in sys.argv:
+        if "--status-only" in sys.argv or "--run-id" in sys.argv:
             raise SystemExit("No successful or active build for this commit. No new build dispatched.")
         print("Check https://github.com/settings/billing and confirm free Actions minutes/storage and no paid overage.")
         if not ask("Confirmed sufficient free quota, no paid overage, and allow this build (up to 45 runner minutes)?"):
@@ -156,8 +167,21 @@ def main():
                 raise SystemExit("APK ZIP integrity FAILED")
         if shutil.which("apksigner"):
             result=subprocess.check_output(["apksigner","verify","--verbose","--print-certs",str(apk)],text=True,stderr=subprocess.STDOUT)
-            cert=re.search(r"Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F]{64})",result)
-            if not cert or cert.group(1).lower()!=pin: raise SystemExit("Local signer mismatch")
+            # SDK 37 names signature schemes rather than numbering signers.
+            certs=set()
+            for line in result.splitlines():
+                match=re.fullmatch(r"\s*(?:Signer (?:#\d+|\([^)]*\))\s+|V[1234](?:\.\d+)? Signer(?: #\d+)?\s*:\s*)certificate SHA-256 digest:\s*([0-9a-fA-F:]+)\s*",line)
+                if match:
+                    value=match.group(1).replace(":","").lower()
+                    if not re.fullmatch("[0-9a-f]{64}",value):
+                        raise SystemExit("Malformed local certificate fingerprint.")
+                    certs.add(value)
+            if not certs:
+                print(result)
+                raise SystemExit("Could not parse local apksigner certificate output; no APK delivered.")
+            if certs!={pin}:
+                print("Expected signer:",pin,"Actual signers:",sorted(certs))
+                raise SystemExit("Local signer mismatch; no APK delivered.")
             print("Local APK signature: PASS")
         else:
             print("CI signature report: PASS; independent local signature verification unavailable")
