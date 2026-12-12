@@ -108,6 +108,16 @@ def main():
         if items:
             print("Previous build:",items[0]["id"],items[0]["conclusion"])
         if "--status-only" in sys.argv or "--run-id" in sys.argv:
+            if items:
+                failed=items[0]
+                print("Build details:",failed.get("html_url",""))
+                try:
+                    jobs=api(f"{BASE}/actions/runs/{failed['id']}/jobs")["jobs"]
+                    for job in jobs:
+                        for step in job.get("steps") or []:
+                            if step.get("conclusion")=="failure": print("Failed step:",step["name"])
+                except (subprocess.CalledProcessError, OSError, ValueError, KeyError):
+                    print("Job details unavailable")
             raise SystemExit("No successful or active build for this commit. No new build dispatched.")
         print("Check https://github.com/settings/billing and confirm free Actions minutes/storage and no paid overage.")
         if not ask("Confirmed sufficient free quota, no paid overage, and allow this build (up to 45 runner minutes)?"):

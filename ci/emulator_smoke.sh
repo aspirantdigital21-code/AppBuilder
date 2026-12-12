@@ -84,71 +84,37 @@ for i in $(seq 1 100); do
 done
 [[ "$booted" == true ]] || { echo "::error::Emulator boot deadline exceeded"; exit 124; }
 adb_device() { timeout 45 "$ADB" -s "$SERIAL" "$@"; }
-adb_device shell input keyevent 82
-adb_device install delivery/TECHWADH-V14-release.apk
-for attempt in 1 2; do
-  adb_device shell am force-stop com.techwadh.studio
-  adb_device shell am start -W -n com.techwadh.studio/.MainActivity
-  good=false
-  for i in $(seq 1 20); do
-    sleep 3
-    adb_device shell uiautomator dump /sdcard/tw-ui.xml >/dev/null 2>&1 || continue
-    ui=$(adb_device shell cat /sdcard/tw-ui.xml) || continue
-    if grep -q 'Touch feedback' <<< "$ui" && grep -q 'Android Lab' <<< "$ui"; then good=true; break; fi
-  done
-  [[ "$good" == true ]] || { echo "::error::Workspace UI not detected on launch $attempt"; exit 1; }
-  adb_device shell pidof com.techwadh.studio >/dev/null
-done
-# Exercise the native feedback settings on the actual emulator; sound audibility
-# cannot be measured on a headless/no-audio runner.
-adb_device shell uiautomator dump /sdcard/tw-ui.xml >/dev/null
-adb_device shell cat /sdcard/tw-ui.xml > "$RUNNER_TEMP/tw-ui.xml"
-coords=$(python - "$RUNNER_TEMP/tw-ui.xml" <<'PY'
-import sys,re,xml.etree.ElementTree as E
-root=E.parse(sys.argv[1]).getroot()
-for n in root.iter('node'):
-    if n.get('text')=='Touch feedback' or n.get('content-desc')=='Touch feedback':
-        a,b,c,d=map(int,re.findall(r'\d+',n.get('bounds','')))
-        if c>a and d>b:
-            print((a+c)//2,(b+d)//2);break
-else: raise SystemExit('Native feedback button not found')
-PY
-)
-read -r x y <<< "$coords"
-adb_device shell input tap "$x" "$y"
-dialog=false
-for i in $(seq 1 10); do
-  sleep 2
-  adb_device shell uiautomator dump /sdcard/tw-ui.xml >/dev/null 2>&1 || continue
-  dialog_ui=$(adb_device shell cat /sdcard/tw-ui.xml) || continue
-  if grep -qi 'test sound' <<< "$dialog_ui" && grep -qi 'media volume' <<< "$dialog_ui"; then dialog=true; break; fi
-done
-[[ "$dialog" == true ]] || { echo "::error::Native sound settings did not open"; exit 1; }
-adb_device shell input keyevent 4
-# Exercise real WebView buttons and native persistence, not just source strings.
 ui_dump() {
+  # Never accept a stale dump from a previous activity or failed UIAutomator call.
+  rm -f "$RUNNER_TEMP/tw-ui.xml"
+  adb_device shell rm -f /sdcard/tw-ui.xml >/dev/null 2>&1 &&
   adb_device shell uiautomator dump /sdcard/tw-ui.xml >/dev/null 2>&1 &&
-  adb_device shell cat /sdcard/tw-ui.xml > "$RUNNER_TEMP/tw-ui.xml"
+  adb_device shell cat /sdcard/tw-ui.xml > "$RUNNER_TEMP/tw-ui.xml" &&
+  test -s "$RUNNER_TEMP/tw-ui.xml"
 }
 find_control() {
-  python - "$RUNNER_TEMP/tw-ui.xml" "$1" <<'PY'
-import sys,re,xml.etree.ElementTree as E
-root=E.parse(sys.argv[1]).getroot()
-for n in root.iter('node'):
-    if sys.argv[2] in (n.get('text'),n.get('content-desc')):
-        bounds=list(map(int,re.findall(r'\d+',n.get('bounds',''))))
-        if len(bounds)==4 and bounds[2]>bounds[0] and bounds[3]>bounds[1]:
-            print((bounds[0]+bounds[2])//2,(bounds[1]+bounds[3])//2)
-            break
-else: raise SystemExit(1)
+  python ci/ui_control.py "$RUNNER_TEMP/tw-ui.xml" "$1"
+}
+diagnose_ui() {
+  echo "::group::Current Android UI diagnostics"
+  adb_device shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
+  if [[ -s "$RUNNER_TEMP/tw-ui.xml" ]]; then
+    python - "$RUNNER_TEMP/tw-ui.xml" <<'PY' || true
+import sys, xml.etree.ElementTree as E
+for n in E.parse(sys.argv[1]).getroot().iter('node'):
+    if n.get('package')=='com.techwadh.studio' and (n.get('text') or n.get('content-desc')):
+        print({k:n.get(k) for k in ('text','content-desc','class','clickable','enabled','bounds')})
 PY
+  fi
+  echo "::endgroup::"
 }
 wait_control() {
   local name="$1" pos
-  for n in $(seq 1 12); do
+  for n in $(seq 1 15); do
     if ui_dump && pos=$(find_control "$name"); then printf '%s\n' "$pos"; return 0; fi
     sleep 2
   done
+  diagnose_ui >&2
   echo "::error::UI control not found: $name" >&2
   return 1
 }
@@ -158,6 +124,28 @@ tap_control() {
   read -r x y <<< "$pos"
   adb_device shell input tap "$x" "$y"
 }
+adb_device shell input keyevent 82
+adb_device shell settings put global window_animation_scale 0
+adb_device shell settings put global transition_animation_scale 0
+adb_device shell settings put global animator_duration_scale 0
+adb_device install delivery/TECHWADH-V14-release.apk
+for attempt in 1 2; do
+  adb_device shell am force-stop com.techwadh.studio
+  adb_device shell am start -W -n com.techwadh.studio/.MainActivity
+  wait_control 'Touch feedback' >/dev/null
+  wait_control 'Android Lab' >/dev/null
+  adb_device shell pidof com.techwadh.studio >/dev/null
+  echo "Cold launch $attempt: interactive controls detected"
+done
+tap_control 'Touch feedback'
+wait_control 'Test sound' >/dev/null
+dialog=false
+for i in $(seq 1 10); do
+  if ui_dump && grep -qi 'media volume' "$RUNNER_TEMP/tw-ui.xml"; then dialog=true; break; fi
+  sleep 2
+done
+[[ "$dialog" == true ]] || { diagnose_ui; echo "::error::Native sound settings did not open"; exit 1; }
+tap_control 'Done'
 tap_control 'Compact layout'
 wait_control 'Comfort layout' >/dev/null
 adb_device shell am force-stop com.techwadh.studio
@@ -165,6 +153,7 @@ adb_device shell am start -W -n com.techwadh.studio/.MainActivity
 wait_control 'Comfort layout' >/dev/null
 tap_control 'Comfort layout'
 wait_control 'Compact layout' >/dev/null
+adb_device logcat -c
 tap_control 'Fullscreen'
 wait_control 'Exit fullscreen' >/dev/null
 hidden=false

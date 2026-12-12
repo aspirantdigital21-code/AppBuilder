@@ -11,7 +11,7 @@ main.tw-main>header .eyebrow{font-size:8px!important;line-height:1.2;letter-spac
 main.tw-main>header :is(.tag,.pill){flex:none;white-space:nowrap;font-size:10px!important;padding:5px 8px!important;border:1px solid var(--edge);color:var(--gold,#e6bb70);border-radius:20px}
 #twNativeTools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex:0 0 auto;margin:0!important;padding:0 0 5px!important}
 #twNativeTools button{display:flex;align-items:center;justify-content:center;gap:6px;background:var(--panel)!important;color:var(--ink)!important;border:1px solid var(--edge)!important;border-radius:11px!important;min-height:40px!important;width:100%;padding:5px 7px!important;font-size:12px!important;font-weight:650;white-space:nowrap;line-height:1.15}
-#twNativeTools .tw-action-icon{font-size:15px;color:var(--accent);line-height:1}
+#twNativeTools .tw-action-icon{font-size:15px;color:var(--accent);line-height:1}#twNativeTools .tw-action-icon:empty{display:none}
 main.tw-main>.tw-shellbar{padding:4px 0 5px!important;gap:6px!important;margin:0!important;background:var(--bg);border-bottom:1px solid var(--edge)}
 main.tw-main>.tw-shellbar select{margin:0!important;min-height:38px!important;border-radius:11px!important;padding:6px 9px!important;font-size:13px!important}
 main.tw-main>.tw-shellbar a{min-height:38px!important;display:flex;align-items:center;justify-content:center;padding:5px 8px!important;border-radius:10px!important}
@@ -146,7 +146,7 @@ if(window.TWPremium&&!document.getElementById('twNativeTools')){
 const row=document.createElement('div');row.id='twNativeTools';row.setAttribute('role','group');row.setAttribute('aria-label','Native quick actions');
 for(const [label,action,icon,short] of [['Touch feedback','settings','◉','Touch feedback'],['Android Lab','hardware','⌘','Android Lab'],['Compact layout','compact','▤',''],['Fullscreen','fullscreen','⛶','']]){
 const b=document.createElement('button');b.type='button';b.dataset.action=action;b.setAttribute('aria-label',label);b.title=label;
-const mark=document.createElement('span');mark.className='tw-action-icon';mark.setAttribute('aria-hidden','true');mark.textContent=icon;
+const mark=document.createElement('span');mark.className='tw-action-icon';mark.setAttribute('aria-hidden','true');mark.textContent=short?'':icon;
 const text=document.createElement('span');text.className='tw-action-text';text.textContent=short;b.append(mark,text);b.onclick=e=>{if(e.isTrusted)send(action)};row.append(b);
 }
 header.after(row);
@@ -172,7 +172,7 @@ const storageKey='tw-power-pins-v1:'+location.pathname;
 let pins=[];
 try{const parsed=JSON.parse(localStorage.getItem(storageKey)||'[]');if(Array.isArray(parsed))pins=[...new Set(parsed.filter(x=>valid.has(x)))].slice(0,8)}catch(_){}
 const dialog=mk('dialog');dialog.id='twSearchDialog';dialog.setAttribute('aria-labelledby','twSearchTitle');
-const dh=mk('header'),dt=mk('h2','Search workspace');dt.id='twSearchTitle';dh.append(dt,btn('Close',()=>dialog.close()));
+const dh=mk('header'),dt=mk('h2','Search workspace');dt.id='twSearchTitle';const close=btn('Close',()=>dialog.close());close.autofocus=true;dh.append(dt,close);
 const input=mk('input');input.type='search';input.placeholder='Find a tool or workspace';input.setAttribute('aria-label','Find a tool or workspace');input.maxLength=100;
 const list=mk('div'),note=mk('p','','muted');note.setAttribute('role','status');
 dialog.append(dh,input,note,list);document.body.append(dialog);
@@ -187,8 +187,8 @@ if(home)home.prepend(power);
 const openRoute=id=>{if(valid.has(id)){if(dialog.open)dialog.close();shell.go(id)}};
 function drawPins(){pinGrid.replaceChildren();if(!pins.length){pinGrid.append(mk('p','Star a tool in Search to pin it here.'));return}for(const id of pins){const r=routes.find(x=>x.id===id);if(r)pinGrid.append(btn(r.title,()=>openRoute(id)))}}
 function persistPins(){try{localStorage.setItem(storageKey,JSON.stringify(pins));return true}catch(_){return false}}
-function drawSearch(){const q=input.value.trim().toLocaleLowerCase();list.replaceChildren();const matches=routes.filter(r=>r.title.toLocaleLowerCase().includes(q));note.textContent=matches.length+' tools · '+pins.length+'/8 pinned';if(!matches.length)list.append(mk('p','No matching tools.'));for(const r of matches){const row=mk('div',undefined,'tw-search-result'),pinned=pins.includes(r.id);const star=btn(pinned?'★':'☆',()=>{if(pins.includes(r.id))pins=pins.filter(x=>x!==r.id);else if(pins.length<8)pins.push(r.id);else{note.textContent='Pin limit reached (8). Unpin a tool first.';return}const saved=persistPins();drawPins();drawSearch();if(!saved)note.textContent='Pin changed for this session; storage unavailable.'});star.setAttribute('aria-label',(pinned?'Unpin ':'Pin ')+r.title);star.setAttribute('aria-pressed',String(pinned));row.append(btn(r.title,()=>openRoute(r.id)),star);list.append(row)}}
-const search=btn('⌕',()=>{input.value='';drawSearch();dialog.showModal();input.focus()});search.id='twSearchOpen';search.setAttribute('aria-label','Search workspace');search.title='Search workspace';bar.append(search);input.addEventListener('input',drawSearch);drawPins();
+function drawSearch(){const q=input.value.trim().toLocaleLowerCase();list.replaceChildren();const matches=routes.filter(r=>r.title.toLocaleLowerCase().includes(q));note.textContent=matches.length+' tools · '+pins.length+'/8 pinned';if(!matches.length)list.append(mk('p','No matching tools.'));for(const r of matches){const row=mk('div',undefined,'tw-search-result'),pinned=pins.includes(r.id);const star=btn(pinned?'★ Unpin':'☆ Pin',()=>{if(pins.includes(r.id))pins=pins.filter(x=>x!==r.id);else if(pins.length<8)pins.push(r.id);else{note.textContent='Pin limit reached (8). Unpin a tool first.';return}const saved=persistPins();drawPins();drawSearch();if(!saved)note.textContent='Pin changed for this session; storage unavailable.'});star.setAttribute('aria-label',(pinned?'Unpin ':'Pin ')+r.title);star.setAttribute('aria-pressed',String(pinned));row.append(btn(r.title,()=>openRoute(r.id)),star);list.append(row)}}
+const search=btn('⌕',()=>{input.value='';drawSearch();dialog.showModal()});search.id='twSearchOpen';search.setAttribute('aria-label','Search workspace');search.title='Search workspace';bar.append(search);input.addEventListener('input',drawSearch);drawPins();
 if(legacy&&typeof call==='function'){
 let seq=0;
 async function openRecent(id,action){
