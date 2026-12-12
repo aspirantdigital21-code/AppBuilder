@@ -51,7 +51,7 @@ public final class MainActivity extends Activity {
         root=new FrameLayout(this); root.setBackgroundColor(0xff0c111c); setContentView(root);
         if(Build.VERSION.SDK_INT>=30){
             getWindow().setDecorFitsSystemWindows(false);
-            root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets in=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(in.left,in.top,in.right,in.bottom);if(immersive&&!i.isVisible(WindowInsets.Type.statusBars())&&!i.isVisible(WindowInsets.Type.navigationBars()))Log.d("TWDisplay","System bars hidden");return i;});
+            root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets in=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(in.left,in.top,in.right,in.bottom);if(immersive&&!i.isVisible(WindowInsets.Type.statusBars())&&!i.isVisible(WindowInsets.Type.navigationBars()))Log.d("TWDisplay","System bars hidden");if(!immersive&&i.isVisible(WindowInsets.Type.statusBars())&&i.isVisible(WindowInsets.Type.navigationBars()))Log.d("TWDisplay","System bars visible");return i;});
         }
         message("TECHWADH V14\nStarting private workspace…");
         applyDisplay();
@@ -101,6 +101,7 @@ public final class MainActivity extends Activity {
     }
     private void setWorkspaceImmersive(boolean enabled){
         immersive=enabled;
+        Log.d("TWDisplay","Workspace immersive requested: "+enabled);
         displayPrefs.edit().putBoolean("immersive",enabled).apply();
         applyDisplay();syncDisplay();
     }
@@ -122,7 +123,7 @@ public final class MainActivity extends Activity {
     }
     private void syncDisplay(){
         if(web!=null&&page(Uri.parse(web.getUrl()==null?"":web.getUrl())))
-            web.evaluateJavascript("window.twDisplaySync&&window.twDisplaySync("+immersive+","+compact+")",null);
+            web.evaluateJavascript("typeof window.twDisplaySync==='function'?(window.twDisplaySync("+immersive+","+compact+"),true):false",result->Log.d("TWDisplay","Workspace display sync: "+result));
     }
     @Override public void onWindowFocusChanged(boolean hasFocus){
         super.onWindowFocusChanged(hasFocus);

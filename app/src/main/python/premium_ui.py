@@ -95,7 +95,7 @@ html.tw-density-compact #homePanel .stat{padding:6px!important}
 html.tw-density-compact #workspace #idea{min-height:88px!important}
 html.tw-density-compact main.tw-main>.tw-bottom button{min-height:44px!important}
 html.tw-focus main.tw-main>.tw-bottom{display:none!important}
-html.tw-focus #twNativeTools{grid-template-columns:minmax(0,1fr) 44px!important}
+html.tw-focus #twNativeTools{grid-template-columns:minmax(0,1fr)!important}
 html.tw-focus #twNativeTools button:not([data-action="fullscreen"]){display:none!important}
 html.tw-focus #twNativeTools button[data-action="fullscreen"]{grid-column:1/-1;justify-content:center;font-size:12px!important}
 html.tw-focus main.tw-main>.tw-viewport{padding-bottom:3px!important}
@@ -154,7 +154,7 @@ window.twDisplaySync=(focus,compact)=>{
 document.documentElement.classList.toggle('tw-focus',focus);
 document.documentElement.classList.toggle('tw-density-compact',compact);
 const full=row.querySelector('[data-action="fullscreen"]'),density=row.querySelector('[data-action="compact"]');
-full.setAttribute('aria-pressed',String(focus));full.setAttribute('aria-label',focus?'Exit fullscreen':'Fullscreen');full.title=full.getAttribute('aria-label');full.querySelector('.tw-action-icon').textContent=focus?'↙':'⛶';full.querySelector('.tw-action-text').textContent=focus?'Exit fullscreen':'';
+full.setAttribute('aria-pressed',String(focus));full.setAttribute('aria-label',focus?'Exit fullscreen':'Fullscreen');full.title=full.getAttribute('aria-label');full.querySelector('.tw-action-icon').textContent=focus?'':'⛶';full.querySelector('.tw-action-text').textContent=focus?'Exit fullscreen':'';
 density.setAttribute('aria-pressed',String(compact));density.setAttribute('aria-label',compact?'Comfort layout':'Compact layout');density.title=density.getAttribute('aria-label');density.querySelector('.tw-action-icon').textContent=compact?'▥':'▤';
 };
 window.twDisplaySync(false,false);

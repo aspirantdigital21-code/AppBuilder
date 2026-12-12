@@ -98,14 +98,17 @@ find_control() {
 diagnose_ui() {
   echo "::group::Current Android UI diagnostics"
   adb_device shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
+  adb_device shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|ImmersiveModeConfirmation' | head -30 || true
+  adb_device logcat -d -s TWDisplay:D | tail -80 || true
   if [[ -s "$RUNNER_TEMP/tw-ui.xml" ]]; then
     python - "$RUNNER_TEMP/tw-ui.xml" <<'PY' || true
 import sys, xml.etree.ElementTree as E
 for n in E.parse(sys.argv[1]).getroot().iter('node'):
-    if n.get('package')=='com.techwadh.studio' and (n.get('text') or n.get('content-desc')):
-        print({k:n.get(k) for k in ('text','content-desc','class','clickable','enabled','bounds')})
+    if n.get('text') or n.get('content-desc'):
+        print({k:n.get(k) for k in ('package','text','content-desc','class','clickable','enabled','bounds')})
 PY
   fi
+  adb_device exec-out screencap -p > "$RUNNER_TEMP/tw-failure.png" || true
   echo "::endgroup::"
 }
 wait_control() {
@@ -128,6 +131,11 @@ adb_device shell input keyevent 82
 adb_device shell settings put global window_animation_scale 0
 adb_device shell settings put global transition_animation_scale 0
 adb_device shell settings put global animator_duration_scale 0
+# AOSP CTS also marks the one-time immersive education as confirmed.
+# This is setup of the disposable emulator only; it does not alter user devices.
+adb_device shell settings put secure immersive_mode_confirmations confirmed
+confirmation=$(adb_device shell settings get secure immersive_mode_confirmations | tr -d '\r')
+[[ "$confirmation" == confirmed ]] || { echo "::error::Could not prepare emulator immersive onboarding"; exit 1; }
 adb_device install delivery/TECHWADH-V14-release.apk
 for attempt in 1 2; do
   adb_device shell am force-stop com.techwadh.studio
@@ -153,17 +161,26 @@ adb_device shell am start -W -n com.techwadh.studio/.MainActivity
 wait_control 'Comfort layout' >/dev/null
 tap_control 'Comfort layout'
 wait_control 'Compact layout' >/dev/null
+wait_display_log() {
+  local marker="$1" lines
+  for n in $(seq 1 20); do
+    lines=$(adb_device logcat -d -s TWDisplay:D)
+    if grep -Fq "$marker" <<< "$lines"; then return 0; fi
+    sleep 1
+  done
+  diagnose_ui >&2
+  echo "::error::Native display state not observed: $marker" >&2
+  return 1
+}
 adb_device logcat -c
 tap_control 'Fullscreen'
+wait_display_log 'Workspace immersive requested: true'
+wait_display_log 'System bars hidden'
 wait_control 'Exit fullscreen' >/dev/null
-hidden=false
-for n in $(seq 1 10); do
-  lines=$(adb_device logcat -d -s TWDisplay:D)
-  if grep -q 'System bars hidden' <<< "$lines"; then hidden=true; break; fi
-  sleep 1
-done
-[[ "$hidden" == true ]] || { echo "::error::Native immersive bars not confirmed hidden"; exit 1; }
+adb_device logcat -c
 tap_control 'Exit fullscreen'
+wait_display_log 'Workspace immersive requested: false'
+wait_display_log 'System bars visible'
 wait_control 'Fullscreen' >/dev/null
 echo "Compact persistence and native fullscreen enter/exit PASS"
 # Verify real workspace search, route pinning and persistence.
